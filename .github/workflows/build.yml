@@ -1,0 +1,63 @@
+name: Build QuickShare
+on: [push, workflow_dispatch]
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable }
+      - name: Loyihani tayyorlash
+        run: |
+          flutter create --project-name quickshare app
+          cp main.dart app/lib/main.dart
+          cd app
+          flutter pub add photo_manager:^3.0.0 flutter_blue_plus:^1.35.0 flutter_ble_peripheral:^1.2.0 permission_handler
+          python3 - <<'EOF'
+          p = 'android/app/src/main/AndroidManifest.xml'
+          names = 'INTERNET BLUETOOTH BLUETOOTH_ADMIN BLUETOOTH_SCAN BLUETOOTH_ADVERTISE BLUETOOTH_CONNECT ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION READ_MEDIA_IMAGES READ_MEDIA_VIDEO READ_EXTERNAL_STORAGE WRITE_EXTERNAL_STORAGE'.split()
+          tags = ''.join(f'<uses-permission android:name="android.permission.{n}"/>\n' for n in names)
+          s = open(p).read().replace('<application', tags + '<application', 1)
+          open(p, 'w').write(s)
+          EOF
+      - run: cd app && flutter build apk --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: QuickShare-android
+          path: app/build/app/outputs/flutter-apk/app-release.apk
+
+  ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable }
+      - name: Loyihani tayyorlash
+        run: |
+          flutter create --project-name quickshare app
+          cp main.dart app/lib/main.dart
+          cd app
+          flutter pub add photo_manager:^3.0.0 flutter_blue_plus:^1.35.0 flutter_ble_peripheral:^1.2.0 permission_handler
+          python3 - <<'EOF'
+          import plistlib
+          p = 'ios/Runner/Info.plist'
+          d = plistlib.load(open(p, 'rb'))
+          for k in ['NSPhotoLibraryUsageDescription', 'NSPhotoLibraryAddUsageDescription',
+                    'NSBluetoothAlwaysUsageDescription', 'NSLocalNetworkUsageDescription']:
+              d[k] = 'Rasmlarni yaqindagi telefonga yuborish uchun'
+          plistlib.dump(d, open(p, 'wb'))
+          EOF
+      - name: IPA (imzosiz)
+        run: |
+          cd app
+          flutter build ios --release --no-codesign
+          mkdir Payload
+          cp -R build/ios/iphoneos/Runner.app Payload/
+          zip -qr QuickShare-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: QuickShare-ios
+          path: app/QuickShare-unsigned.ipa
