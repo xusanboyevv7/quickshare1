@@ -7,9 +7,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: '17' }
+        with:
+          distribution: temurin
+          java-version: '17'
       - uses: subosito/flutter-action@v2
-        with: { channel: stable }
+        with:
+          channel: stable
       - name: Loyihani tayyorlash
         run: |
           flutter create --project-name quickshare app
@@ -17,13 +20,22 @@ jobs:
           cd app
           flutter pub add photo_manager:^3.0.0 flutter_blue_plus:^1.35.0 flutter_ble_peripheral:^1.2.0 permission_handler
           python3 - <<'EOF'
+          import re
+
           p = 'android/app/src/main/AndroidManifest.xml'
           names = 'INTERNET BLUETOOTH BLUETOOTH_ADMIN BLUETOOTH_SCAN BLUETOOTH_ADVERTISE BLUETOOTH_CONNECT ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION READ_MEDIA_IMAGES READ_MEDIA_VIDEO READ_EXTERNAL_STORAGE WRITE_EXTERNAL_STORAGE'.split()
           tags = ''.join(f'<uses-permission android:name="android.permission.{n}"/>\n' for n in names)
-          s = open(p).read().replace('<application', tags + '<application', 1)
-          open(p, 'w').write(s)
+          s = open(p, encoding='utf-8').read().replace('<application', tags + '<application', 1)
+          open(p, 'w', encoding='utf-8').write(s)
+
+          g = 'android/app/build.gradle.kts'
+          gs = open(g, encoding='utf-8').read()
+          gs = re.sub(r'compileSdk\s*=\s*[^\r\n]+', 'compileSdk = 37', gs)
+          gs = re.sub(r'compileSdkVersion\s*=\s*[^\r\n]+', 'compileSdkVersion = 37', gs)
+          open(g, 'w', encoding='utf-8').write(gs)
           EOF
-      - run: cd app && flutter build apk --release
+      - name: Build APK
+        run: cd app && flutter build apk --release
       - uses: actions/upload-artifact@v4
         with:
           name: QuickShare-android
@@ -34,7 +46,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
-        with: { channel: stable }
+        with:
+          channel: stable
       - name: Loyihani tayyorlash
         run: |
           flutter create --project-name quickshare app
@@ -44,11 +57,17 @@ jobs:
           python3 - <<'EOF'
           import plistlib
           p = 'ios/Runner/Info.plist'
-          d = plistlib.load(open(p, 'rb'))
-          for k in ['NSPhotoLibraryUsageDescription', 'NSPhotoLibraryAddUsageDescription',
-                    'NSBluetoothAlwaysUsageDescription', 'NSLocalNetworkUsageDescription']:
+          with open(p, 'rb') as f:
+              d = plistlib.load(f)
+          for k in [
+              'NSPhotoLibraryUsageDescription',
+              'NSPhotoLibraryAddUsageDescription',
+              'NSBluetoothAlwaysUsageDescription',
+              'NSLocalNetworkUsageDescription',
+          ]:
               d[k] = 'Rasmlarni yaqindagi telefonga yuborish uchun'
-          plistlib.dump(d, open(p, 'wb'))
+          with open(p, 'wb') as f:
+              plistlib.dump(d, f)
           EOF
       - name: IPA (imzosiz)
         run: |
